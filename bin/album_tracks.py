@@ -34,17 +34,12 @@ import os
 import re
 import subprocess
 import sys
-from difflib import SequenceMatcher
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from album_match import titles_match  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(REPO, "engine", "tracklists")
-
-# Minimum SequenceMatcher ratio (on normalized titles) to accept a
-# search result whose title is neither equal to nor a super/substring
-# of the requested album name. Exact, substring ("Deluxe" editions,
-# remaster suffixes), and close-fuzzy titles pass; a different album
-# by the same artist does not.
-TITLE_MATCH_THRESHOLD = 0.82
 
 CLEAN_RE = re.compile(r"\s*[-–—]\s*(\d{4}\s+)?remaster(ed)?$", re.IGNORECASE)
 
@@ -59,22 +54,6 @@ def slug(artist, album):
 
 def clean_title(t):
     return CLEAN_RE.sub("", t).strip()
-
-
-def titles_match(requested, found):
-    """True when a Spotify result title plausibly names the requested album.
-
-    Compares normalized titles (lowercased, punctuation stripped). Accepts
-    exact matches, super/substring matches (covers "Deluxe"/remaster
-    suffixes on either side), and close fuzzy matches. Rejects a different
-    album title outright.
-    """
-    r, f = norm(requested), norm(found)
-    if not r or not f:
-        return False
-    if r == f or r in f or f in r:
-        return True
-    return SequenceMatcher(None, r, f).ratio() >= TITLE_MATCH_THRESHOLD
 
 
 def artist_matches(artist, subtitle):
