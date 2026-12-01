@@ -172,6 +172,24 @@ def check_substring_artist_only_fails_loudly():
     print("ok - check_substring_artist_only_fails_loudly")
 
 
+def check_sequel_album_refused():
+    # Nov 30 2026 Week 10 poisoning: the old substring rule accepted
+    # "KicK iiii" for "Kick I" ("kick-i" in "kick-iiii"). A sequel is a
+    # different record; with only the sequel present the resolve must
+    # fail loudly, never cache the wrong album.
+    items = _search(
+        _item("KicK iiii", "Arca", "spotify:album:kick-iiii"),
+    )
+    real = _patch_sh(_mock(items, _exp("KicK iiii")))
+    try:
+        result, err = album_tracks.resolve("Arca", "Kick I")
+    finally:
+        album_tracks.sh = real
+    assert result is None, result
+    assert "no album title match" in err, err
+    print("ok - check_sequel_album_refused")
+
+
 def check_experience_title_mismatch_refused():
     # Even if the search pick were wrong, the experience re-check catches it.
     items = _search(
@@ -292,6 +310,7 @@ def main():
                   check_deluxe_suffix_accepted,
                   check_substring_artist_not_matched,
                   check_substring_artist_only_fails_loudly,
+                  check_sequel_album_refused,
                   check_experience_title_mismatch_refused,
                   check_cache_hit_never_calls_api,
                   check_force_reresolves_existing_cache,
