@@ -174,6 +174,33 @@ def check_artist_match_is_word_boundary_not_substring():
     print("ok - check_artist_match_is_word_boundary_not_substring")
 
 
+def check_prefix_extension_album_refused():
+    """A title that merely extends the requested one is a different record.
+
+    Regression case for the 2026-11-30 Week 10 watchlist poisoning: the
+    old startswith() test resolved "1000 gecs" to "1000 gecs and the
+    Tree of Clues", "Kick I" to "KicK iii", and "Oil of Every Pearl's
+    Un-Insides" to its remix album. The strict matcher must refuse all
+    three and fail loudly instead of misattributing the tracks.
+    """
+    payload = {"sections": [{"items": [
+        {"title": "1000 gecs and the Tree of Clues", "subtitle": "100 gecs",
+         "spotify_uri": "spotify:album:tree000000000000000001"},
+    ]}]}
+    build_watchlist.sh = lambda *a: payload
+    build_watchlist.find_album = _REAL_FIND_ALBUM
+    assert build_watchlist.find_album("1000 gecs", "100 gecs") == \
+        (None, None, False)
+    payload_kick = {"sections": [{"items": [
+        {"title": "KicK iii", "subtitle": "Arca",
+         "spotify_uri": "spotify:album:kick30000000000000001"},
+    ]}]}
+    build_watchlist.sh = lambda *a: payload_kick
+    assert build_watchlist.find_album("Kick I", "Arca") == \
+        (None, None, False)
+    print("ok - check_prefix_extension_album_refused")
+
+
 def check_search_is_artist_scoped_with_bare_title_query():
     """The search call must pass --artist and a bare-title query.
 
@@ -270,6 +297,7 @@ def main():
                   check_success_replaces_with_new_week_only,
                   check_partial_build_covers_resolved_only,
                   check_artist_match_is_word_boundary_not_substring,
+                  check_prefix_extension_album_refused,
                   check_search_is_artist_scoped_with_bare_title_query,
                   check_pinned_album_resolves_without_search,
                   check_pin_key_is_normalized):
