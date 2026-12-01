@@ -13,6 +13,10 @@ import re
 import subprocess
 import sys
 
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "bin"))
+from album_match import titles_match  # noqa: E402
+
 LOG_DIR = os.path.expanduser(
     "~/workspace/goals/album-recommender-music-digest/hidden_files/sampler"
 )
@@ -117,10 +121,15 @@ def find_album(album, artist):
     artist_match = [c for c in cands
                     if artist_matches(artist, c.get("subtitle"))]
     # ADV-LP-04: match the *album*, not just the artist — a saved album by
-    # the same artist (e.g. Wall Of Eyes) is a different record.
-    want = norm_title(album)
+    # the same artist (e.g. Wall Of Eyes) is a different record. The match
+    # is the shared strict rule (bin/album_match.py): exact or
+    # edition-variant only. A bare prefix test once resolved "1000 gecs"
+    # to "1000 gecs and the Tree of Clues", "Kick I" to "KicK iii", and
+    # "Oil of Every Pearl's Un-Insides" to its remix album, poisoning the
+    # whole Week 10 watchlist (2026-11-30) — a title that merely extends
+    # the requested one is a different record, never a match.
     title_match = [c for c in artist_match
-                   if norm_title(c.get("title")).startswith(want)]
+                   if titles_match(album, c.get("title") or "")]
     # No title fallback: when no title matches, returning the first
     # same-artist album silently misattributes a different record
     # (live case: "Nowhere" by Ride resolved to "Songs from the Middle
