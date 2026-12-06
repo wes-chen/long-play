@@ -87,10 +87,10 @@ bar below is not met. The W43 read still stands as a caution: 2 of 5 touched
 at 0.4% max progress — fleeting starts, not absorption — so read touched-rate
 alongside started. Pick count explicitly HELD at 5 — the revisit bar also
 needs the explicit feedback log to agree, and it holds no dated rows for
-weeks 3–9 (the only explicit reaction on record remains the week-1 bounce-off;
-the week-9 feedback prompt went out 2026-11-23 and no reactions are logged
-yet), so the capacity read alone is a floor, not a verdict, and the feedback
-loop is still ramping.
+weeks 3–10 (the only explicit reaction on record remains the week-1 bounce-off;
+the week-9 prompt went out 2026-11-23 and the week-10 prompt 2026-11-30, and
+no reactions are logged yet), so the capacity read alone is a floor, not a
+verdict, and the feedback loop is still ramping.
 Revisit bar: reduce the pick count only if `capacity_albums_per_week` stays
 < 1.0 for three consecutive 7-day rollups AND the explicit feedback log
 agrees (skipped/bounced-off rows outnumber played/loved).
