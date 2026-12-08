@@ -29,6 +29,7 @@ schema and path; no publishing happens (draft-only).
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -39,11 +40,23 @@ SOURCE = os.path.join(GOAL, "hidden_files", "taste-blend-source.json")
 DRAFTS = os.path.join(GOAL, "hidden_files", "taste-blend-drafts.md")
 OVERLAP = os.path.join(GOAL, "hidden_files", "taste-blend-overlap.json")
 
+# Canonical weekly rollups only (YYYY-Www.json). Window-suffixed sidecars
+# (YYYY-Www.Nd.json, e.g. `rollup.py 1` health checks) overlap the canonical
+# window, so counting them double-counts the same listening.
+CANONICAL_ROLLUP_RE = re.compile(r"\d{4}-W\d{2}\.json$")
+
+
+def canonical_rollups(reverse=False):
+    return sorted(
+        (p for p in glob.glob(os.path.join(ROLLUPS, "*.json"))
+         if CANONICAL_ROLLUP_RE.search(os.path.basename(p))),
+        reverse=reverse)
+
 
 def his_recent_tracks(n=5):
-    """Top completed tracks across the last 4 rollups."""
+    """Top completed tracks across the last 4 canonical weekly rollups."""
     seen, out = {}, []
-    for path in sorted(glob.glob(os.path.join(ROLLUPS, "*.json")), reverse=True)[:4]:
+    for path in canonical_rollups(reverse=True)[:4]:
         try:
             with open(path) as f:
                 roll = json.load(f)
