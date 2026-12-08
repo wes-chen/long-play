@@ -43,6 +43,18 @@ ROW_RE = re.compile(
     , re.IGNORECASE | re.MULTILINE)
 LIBRARY_WEIGHT = 0.1  # his ruling: library is a weak prior, never a signal
 
+# Canonical weekly rollups only (YYYY-Www.json). Window-suffixed sidecars
+# (YYYY-Www.Nd.json, e.g. `rollup.py 1` health checks) overlap the canonical
+# window, so counting them double-counts the same listening.
+CANONICAL_ROLLUP_RE = re.compile(r"\d{4}-W\d{2}\.json$")
+
+
+def canonical_rollups(reverse=False):
+    return sorted(
+        (p for p in glob.glob(os.path.join(ROLLUPS, "*.json"))
+         if CANONICAL_ROLLUP_RE.search(os.path.basename(p))),
+        reverse=reverse)
+
 
 def norm(s):
     return " ".join(s.strip().lower().split())
@@ -88,7 +100,7 @@ def implicit_signals(tags):
     weights = defaultdict(float)
     n_albums = 0
     pending_reasons = []
-    files = sorted(glob.glob(os.path.join(ROLLUPS, "*.json")))
+    files = canonical_rollups()
     if not files:
         return scores, weights, 0, ["no sampler rollups yet"]
     for path in files:
