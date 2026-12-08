@@ -42,6 +42,18 @@ ROW_RE = re.compile(
     re.IGNORECASE)
 REACTION_RANK = {"loved": 3, "played": 2, "skipped": 1, "bounced off": 0}
 
+# Canonical weekly rollups only (YYYY-Www.json). Window-suffixed sidecars
+# (YYYY-Www.Nd.json, e.g. `rollup.py 1` health checks) overlap the canonical
+# window, so counting them double-counts the same listening.
+CANONICAL_ROLLUP_RE = re.compile(r"\d{4}-W\d{2}\.json$")
+
+
+def canonical_rollups(reverse=False):
+    return sorted(
+        (p for p in glob.glob(os.path.join(ROLLUPS, "*.json"))
+         if CANONICAL_ROLLUP_RE.search(os.path.basename(p))),
+        reverse=reverse)
+
 
 def norm(s):
     return re.sub(r"[^a-z0-9]+", "-", s.strip().lower()).strip("-")
@@ -81,7 +93,7 @@ def standout_track(artist, album):
             opener = tl["tracks"][0]
     # sampler: newest rollup, album rows keyed "Artist — Album"
     best, best_prog = None, -1
-    for path in sorted(glob.glob(os.path.join(ROLLUPS, "*.json")), reverse=True)[:4]:
+    for path in canonical_rollups(reverse=True)[:4]:
         try:
             with open(path) as f:
                 roll = json.load(f)
@@ -92,7 +104,7 @@ def standout_track(artist, album):
             pass
         break
     # rollup.py exposes per-track max progress in top_tracks; match by artist
-    for path in sorted(glob.glob(os.path.join(ROLLUPS, "*.json")), reverse=True)[:4]:
+    for path in canonical_rollups(reverse=True)[:4]:
         try:
             with open(path) as f:
                 roll = json.load(f)
