@@ -79,18 +79,17 @@ least one track reaching 85%. Polls are snapshot-only, so every number is
 a lower bound — the model reads it as a floor for the pick count (currently
 5/week) and drip cadence.
 
-Status 2026-11-23 (canonical 7-day rollup W48, run 2026-11-23): 0 of 5 watched albums
-touched (47 watched tracks, 0 started, 0 completed); capacity 0.0/week.
-First sub-1.0 week since W47 broke the streak at 1.0/week — the
-three-consecutive counter restarts at 1, so the capacity side of the revisit
-bar below is not met. The W43 read still stands as a caution: 2 of 5 touched
+Status 2026-12-07 (canonical 7-day rollup W50, run 2026-12-07): 0 of 5 watched albums
+touched (59 watched tracks, 0 started, 0 completed); capacity 0.0/week.
+Second sub-1.0 canonical rollup in a row after W48 (0.0/week; W47 was
+1.0/week) — but no canonical W49 rollup exists, so this is not yet three
+consecutive calendar weeks and the capacity side of the revisit bar below
+is not met. The W43 read still stands as a caution: 2 of 5 touched
 at 0.4% max progress — fleeting starts, not absorption — so read touched-rate
 alongside started. Pick count explicitly HELD at 5 — the revisit bar also
-needs the explicit feedback log to agree, and it holds no dated rows for
-weeks 3–10 (the only explicit reaction on record remains the week-1 bounce-off;
-the week-9 prompt went out 2026-11-23 and the week-10 prompt 2026-11-30, and
-no reactions are logged yet), so the capacity read alone is a floor, not a
-verdict, and the feedback loop is still ramping.
+needs the explicit feedback log to agree, and it holds no dated reaction
+rows yet, so the capacity read alone is a floor, not a verdict, and the
+feedback loop is still ramping.
 Revisit bar: reduce the pick count only if `capacity_albums_per_week` stays
 < 1.0 for three consecutive 7-day rollups AND the explicit feedback log
 agrees (skipped/bounced-off rows outnumber played/loved).
