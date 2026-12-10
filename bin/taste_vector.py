@@ -25,9 +25,12 @@ import glob
 import json
 import os
 import re
+import sys
 from collections import defaultdict
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from log_drift import strip_html_comments
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
 LOG = os.path.join(GOAL, "listening-log.md")
 ROLLUPS = os.path.join(GOAL, "hidden_files", "sampler", "rollups")
@@ -73,7 +76,8 @@ def explicit_feedback(tags):
     if not os.path.exists(LOG):
         return scores, weights, n
     with open(LOG) as f:
-        text = f.read()
+        # The format example lives in an HTML comment; it is not feedback.
+        text = strip_html_comments(f.read())
     for m in ROW_RE.finditer(text):
         week, album, artist, slot, reaction, note, source, weight, ts = m.groups()
         if source.lower() != "chat":
