@@ -37,6 +37,24 @@ REACTION_WORD_RE = re.compile(r"\b(played|skipped|loved|bounced off)\b",
 
 SCHEMA_REF = "reference/feedback-schema.md"
 
+COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+UNTERMINATED_COMMENT_RE = re.compile(r"<!--.*\Z", re.DOTALL)
+
+
+def strip_html_comments(text):
+    """Remove HTML comments from log text.
+
+    The log documents its row format inside an HTML comment, including a
+    canonical example row. That example is documentation, not a reaction:
+    parsers must never count it as explicit feedback.
+    """
+    return UNTERMINATED_COMMENT_RE.sub("", COMMENT_RE.sub("", text))
+
+
+def visible_lines(lines):
+    """Yield log lines with HTML comments (incl. multi-line) removed."""
+    return strip_html_comments("".join(lines)).splitlines()
+
 
 def drift_watch(row_re):
     """Watch lines for the feedback-schema drift condition.
@@ -46,9 +64,27 @@ def drift_watch(row_re):
     warn() prints a format-drift warning to stderr when table rows in the
     Weekly-log section look like reaction records but none matched.
     """
-    state = {"in_section": False, "matched": 0, "suspicious": 0}
+    state = {"in_section": False, "matched": 0, "suspicious": 0,
+             "in_comment": False}
 
     def watch(line):
+        # Skip HTML comments: the format-documentation example row inside
+        # one is not a reaction and must not count as matched (it would
+        # also suppress the drift warning for real malformed rows).
+        if state["in_comment"]:
+            end = line.find("-->")
+            if end == -1:
+                return None
+            state["in_comment"] = False
+            line = line[end + 3:]
+        start = line.find("<!--")
+        if start != -1:
+            end = line.find("-->", start + 4)
+            if end == -1:
+                state["in_comment"] = True
+                line = line[:start]
+            else:
+                line = line[:start] + line[end + 3:]
         if SECTION_RE.match(line):
             state["in_section"] = True
             return None
