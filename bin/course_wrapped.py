@@ -24,6 +24,7 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from log_drift import visible_lines
 from streak import is_full_listen
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,7 +97,7 @@ def rows():
     out = []
     if os.path.exists(LOG):
         with open(LOG) as f:
-            for line in f:
+            for line in visible_lines(f):
                 m = ROW_RE.match(line)
                 if m:
                     out.append({"week": int(m.group(1)), "album": m.group(2).strip(),
