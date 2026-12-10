@@ -17,8 +17,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import course_wrapped
 import grower
 import predictions
+import taste_vector
+import telegram_draft
 import streak
 import wildcard_calibration
 
@@ -53,6 +56,16 @@ RIGHT_FORMAT_LOG = """\
 ### Week of 2026-10-05
 | 01 | Abbey Road | The Beatles | anchor | loved | chat | 1.0 | 2026-10-05 |
 | 01 | Let It Be | The Beatles | anchor | bounced off; meandering | chat | 1.0 | 2026-10-05 |
+"""
+
+COMMENT_EXAMPLE_LOG = """\
+# long-play listening log
+
+## Weekly log
+<!-- Canonical row format (verbatim):
+| 01 | Example Album | Example Artist | wild card | bounced off; note | chat | 2.0 | 2026-09-29 |
+Fields: week | album | artist | slot | reaction | source | weight | ts
+-->
 """
 
 CANON_ONLY_LOG = """\
@@ -152,11 +165,31 @@ def check_canon_only_silent():
     print("PASS canon-only log: no warning")
 
 
+def check_comment_example_not_feedback():
+    """The format example inside an HTML comment is not a reaction."""
+    log = _scratch_log(COMMENT_EXAMPLE_LOG)
+    (g, s, p, w), err = _run_all_parsers(log)
+    assert g["added"] == 0 and g["queue_size"] == 0, g
+    assert s == {} and p == {}, (s, p)
+    assert w["weeks_with_data"] == 0, w
+    assert "WARNING" not in err, repr(err)
+    taste_vector.LOG = log
+    tags = {"example artist|example album": {"genre": "example"}}
+    _, _, n = taste_vector.explicit_feedback(tags)
+    assert n == 0, n
+    telegram_draft.LOG = log
+    assert telegram_draft.week_reactions(1) == []
+    course_wrapped.LOG = log
+    assert course_wrapped.rows() == []
+    print("PASS comment example row: zero reactions in every parser")
+
+
 def main():
     check_wrong_format_warns()
     check_right_format_no_warning()
     check_canon_only_silent()
-    print("3/3 drift tests passed")
+    check_comment_example_not_feedback()
+    print("4/4 drift tests passed")
 
 
 if __name__ == "__main__":
