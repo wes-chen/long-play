@@ -28,6 +28,8 @@ import sys
 from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from log_drift import visible_lines
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
 LOG = os.path.join(GOAL, "listening-log.md")
 ROLLUPS = os.path.join(GOAL, "hidden_files", "sampler", "rollups")
@@ -72,7 +74,7 @@ def week_reactions(week):
     out = []
     if os.path.exists(LOG):
         with open(LOG) as f:
-            for line in f:
+            for line in visible_lines(f):
                 m = ROW_RE.match(line)
                 if m and int(m.group(1)) == week:
                     out.append({"album": m.group(2).strip(), "artist": m.group(3).strip(),
