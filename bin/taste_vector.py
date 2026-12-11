@@ -131,7 +131,13 @@ def implicit_signals(tags):
                 continue
             n_albums += 1
             # completion proxy -> positive; early skip -> negative; replays boost
-            comp_ratio = completed / tracks
+            # Denominator is the assigned album's full track count when the
+            # rollup carries it (ADV-LP-10), not tracks touched: finishing
+            # 1 of 1 touched tracks on a 10-track album is 10% completion,
+            # not 100%. Album-context rows have no watchlist count and fall
+            # back to touched tracks.
+            denom = row.get("watchlist_track_count") or tracks
+            comp_ratio = min(1.0, completed / denom)
             s = comp_ratio * 0.8
             if max_prog < 30 and completed == 0:
                 s -= 0.5  # bounced early
