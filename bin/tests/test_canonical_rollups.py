@@ -63,9 +63,26 @@ def check_implicit_signals_count_each_week_once():
     print("ok - check_implicit_signals_count_each_week_once")
 
 
+def check_completion_ratio_uses_watchlist_track_count():
+    # 1 completed of 1 touched on a 10-track assigned album is 10%
+    # completion (score 0.1 * 0.8 * 0.5 weight = 0.04), not 100% (0.4).
+    tmp = tempfile.mkdtemp(prefix="completion-denom-")
+    row = {"name": "Test Artist — Test Album", "tracks": 1,
+           "watchlist_track_count": 10, "completed_tracks": 1,
+           "max_progress_pct": 95.0, "hits": 1}
+    with open(os.path.join(tmp, "2026-W50.json"), "w") as f:
+        json.dump({"albums": [row]}, f)
+    taste_vector.ROLLUPS = tmp
+    scores, weights, n_albums, _ = taste_vector.implicit_signals(TAGS)
+    assert n_albums == 1, n_albums
+    assert abs(scores["test-genre"] - 0.04) < 1e-9, dict(scores)
+    print("ok - check_completion_ratio_uses_watchlist_track_count")
+
+
 def main():
     check_helpers_filter_sidecars()
     check_implicit_signals_count_each_week_once()
+    check_completion_ratio_uses_watchlist_track_count()
     return 0
 
 
