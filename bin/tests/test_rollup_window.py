@@ -109,11 +109,55 @@ def check_wrapped_counts_canonical_only():
     print("ok - check_wrapped_counts_canonical_only")
 
 
+def check_paused_watch_hit_counts_toward_completion():
+    # ADV-LP-10: a watched track sampled paused at 95% was played between
+    # polls and must reach the album row (capacity already counted it);
+    # a paused track under the 10% "started" threshold must not.
+    tmp = tempfile.mkdtemp(prefix="rollup-paused-")
+    now = datetime.now(timezone.utc).isoformat()
+    hit = {"album": "Test Album", "artist": "Test Artist",
+           "week": 1, "slot": "anchor"}
+    rows = [
+        {"ts": now, "playing": False,
+         "track_uri": "spotify:track:test000000000000000000001",
+         "track": "Test Tone", "artists": ["Test Artist"],
+         "progress_pct": 95.0, "item_type": "track", "watch_hit": hit},
+        {"ts": now, "playing": False,
+         "track_uri": "spotify:track:test000000000000000000002",
+         "track": "Queued Tone", "artists": ["Test Artist"],
+         "progress_pct": 5.0, "item_type": "track", "watch_hit": hit},
+    ]
+    with open(os.path.join(tmp, "samples.jsonl"), "w") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    with open(os.path.join(tmp, "watchlist.json"), "w") as f:
+        json.dump({
+            "albums": {"spotify:album:test": {
+                "album": "Test Album", "artist": "Test Artist",
+                "week": 1, "slot": "anchor", "track_count": 2}},
+            "tracks": {"spotify:track:test000000000000000000001": {
+                "album_uri": "spotify:album:test"}},
+        }, f)
+    os.makedirs(os.path.join(tmp, "rollups"))
+    files = _run(7, tmp)
+    with open(os.path.join(tmp, "rollups", files[0])) as f:
+        roll = json.load(f)
+    assert len(roll["albums"]) == 1, roll["albums"]
+    a = roll["albums"][0]
+    assert a["completed_tracks"] == 1, a
+    assert a["completion_pct"] == 50.0, a
+    assert a["tracks"] == 1, a  # the 5% paused track is not a listen
+    assert a["hits"] == 0, a  # hits stays active-only (replay detection)
+    assert roll["n_watch_hits"] == 1, roll["n_watch_hits"]
+    print("ok - check_paused_watch_hit_counts_toward_completion")
+
+
 def main():
     for check in (check_short_window_writes_sidecar,
                   check_weekly_window_writes_canonical,
                   check_short_window_does_not_clobber_canonical,
-                  check_wrapped_counts_canonical_only):
+                  check_wrapped_counts_canonical_only,
+                  check_paused_watch_hit_counts_toward_completion):
         check()
     return 0
 
