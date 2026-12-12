@@ -174,6 +174,16 @@ def main():
         pt_hour = datetime.fromisoformat(r["ts"]).astimezone(PT).hour
         hours[pt_hour] += 1
 
+    # Album attribution runs over progress_rows, not just active: a track
+    # sampled paused at 95% was played between polls, and ADV-LP-10 says it
+    # counts toward album completion (capacity below already reads it that
+    # way). Paused snapshots under the L12 "started" threshold (10%) are
+    # excluded — a track queued at ~0% is not a listen, and counting it
+    # would register a false early-skip. Album "hits" stays active-only so
+    # replay detection (hits > tracks) keeps its meaning.
+    for r in progress_rows:
+        if not r.get("playing") and (r.get("progress_pct") or 0) < 10.0:
+            continue
         wh = r.get("watch_hit")
         album_key = None
         if wh:
@@ -192,7 +202,8 @@ def main():
                       "week": None, "slot": None})
         if album_key:
             a = albums[album_key]
-            a["hits"] += 1
+            if r.get("playing"):
+                a["hits"] += 1
             a["tracks"].add(r["track_uri"])
 
     completed_tracks = sum(1 for t in tracks.values() if t["max_pct"] >= COMPLETION_PCT)
