@@ -200,6 +200,15 @@ def main():
             a = albums[album_key]
             a.update({"name": r.get("album_context_name") or album_key,
                       "week": None, "slot": None})
+            # Carry the first credited artist so album-context rows can join
+            # the taste tags like watch rows do; without it the row is an
+            # album name with no artist and implicit-signal consumers skip
+            # it. Keep the first non-empty artist seen for the album — a
+            # later track's featured credit must not overwrite it.
+            if not a.get("artist"):
+                artists = r.get("artists") or []
+                if artists:
+                    a["artist"] = artists[0]
         if album_key:
             a = albums[album_key]
             if r.get("playing"):
