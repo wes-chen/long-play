@@ -99,5 +99,7 @@ agrees (skipped/bounced-off rows outnumber played/loved).
 - No recently-played history endpoint in the Spotify CLI, so sampling is
   snapshot-only: anything played between polls is invisible.
 - Album attribution depends on the watchlist or album-context playback;
-  playlist listening to unwatched albums stays track-level.
+  playlist listening to unwatched albums stays track-level. Album-context
+  rows carry the first credited artist, so they join the taste tags like
+  watch rows do (a compilation's first credit may not match a tag).
 - Completion is a proxy (max observed progress), not a true play-through event.
