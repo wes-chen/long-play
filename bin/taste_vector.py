@@ -114,12 +114,18 @@ def implicit_signals(tags):
         except (json.JSONDecodeError, OSError):
             continue
         for row in roll.get("albums", []):
-            name = row.get("name") or row.get("album", "")
-            # rollup album rows key on watchlist: "Artist — Album"
-            parts = re.split(r"\s+[—–-]\s+", name, maxsplit=1)
-            if len(parts) != 2:
-                continue
-            key = f"{norm(parts[0])}|{norm(parts[1])}"
+            # Prefer the structured artist/album fields; parsing the
+            # "Artist — Album" display name mis-splits artists whose name
+            # contains a spaced dash. Name parsing stays as the fallback
+            # for rollups written before the structured fields existed.
+            artist, album = row.get("artist"), row.get("album")
+            if not (artist and album):
+                name = row.get("name") or album or ""
+                parts = re.split(r"\s+[—–-]\s+", name, maxsplit=1)
+                if len(parts) != 2:
+                    continue
+                artist, album = parts
+            key = f"{norm(artist)}|{norm(album)}"
             tag = tags.get(key)
             if not tag:
                 continue
