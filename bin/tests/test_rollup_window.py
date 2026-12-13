@@ -152,12 +152,47 @@ def check_paused_watch_hit_counts_toward_completion():
     print("ok - check_paused_watch_hit_counts_toward_completion")
 
 
+def check_album_context_row_carries_artist():
+    # Album-context rows used to carry an album name with no artist, so
+    # implicit-signal consumers keyed on "artist|album" skipped them.
+    # The row now carries the first credited artist; a later track whose
+    # first credit is a featured artist must not overwrite it.
+    tmp = tempfile.mkdtemp(prefix="rollup-album-context-")
+    now = datetime.now(timezone.utc).isoformat()
+    base = {"ts": now, "playing": True, "progress_pct": 95.0,
+            "item_type": "track",
+            "album_context_uri": "spotify:album:testcontext",
+            "album_context_name": "Test Album"}
+    rows = [
+        dict(base, track_uri="spotify:track:test000000000000000000001",
+             track="Test Tone", artists=["Test Artist", "Guest"]),
+        dict(base, track_uri="spotify:track:test000000000000000000002",
+             track="Guest Tone", artists=["Guest", "Test Artist"]),
+    ]
+    with open(os.path.join(tmp, "samples.jsonl"), "w") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    with open(os.path.join(tmp, "watchlist.json"), "w") as f:
+        json.dump({}, f)
+    os.makedirs(os.path.join(tmp, "rollups"))
+    files = _run(7, tmp)
+    with open(os.path.join(tmp, "rollups", files[0])) as f:
+        roll = json.load(f)
+    assert len(roll["albums"]) == 1, roll["albums"]
+    a = roll["albums"][0]
+    assert a["artist"] == "Test Artist", a
+    assert a["album"] == "Test Album", a
+    assert a["name"] == "Test Artist — Test Album", a
+    print("ok - check_album_context_row_carries_artist")
+
+
 def main():
     for check in (check_short_window_writes_sidecar,
                   check_weekly_window_writes_canonical,
                   check_short_window_does_not_clobber_canonical,
                   check_wrapped_counts_canonical_only,
-                  check_paused_watch_hit_counts_toward_completion):
+                  check_paused_watch_hit_counts_toward_completion,
+                  check_album_context_row_carries_artist):
         check()
     return 0
 
