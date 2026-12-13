@@ -79,10 +79,30 @@ def check_completion_ratio_uses_watchlist_track_count():
     print("ok - check_completion_ratio_uses_watchlist_track_count")
 
 
+def check_implicit_signals_prefer_structured_artist_album():
+    # Structured artist/album fields win over parsing the display name:
+    # an artist name containing a spaced dash mis-splits as
+    # "Test" / "Artist — Test Album" and would miss the tag lookup.
+    tmp = tempfile.mkdtemp(prefix="structured-row-")
+    row = {"name": "Test - Artist — Test Album",
+           "artist": "Test - Artist", "album": "Test Album",
+           "tracks": 4, "completed_tracks": 4,
+           "max_progress_pct": 95.0, "hits": 4}
+    with open(os.path.join(tmp, "2026-W50.json"), "w") as f:
+        json.dump({"albums": [row]}, f)
+    taste_vector.ROLLUPS = tmp
+    tags = {"test - artist|test album": {"genre": "test-genre"}}
+    scores, weights, n_albums, _ = taste_vector.implicit_signals(tags)
+    assert n_albums == 1, n_albums
+    assert scores["test-genre"] > 0, dict(scores)
+    print("ok - check_implicit_signals_prefer_structured_artist_album")
+
+
 def main():
     check_helpers_filter_sidecars()
     check_implicit_signals_count_each_week_once()
     check_completion_ratio_uses_watchlist_track_count()
+    check_implicit_signals_prefer_structured_artist_album()
     return 0
 
 
