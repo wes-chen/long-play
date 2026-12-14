@@ -18,9 +18,12 @@ Prints JSON: [{"artist", "album", "slot", "minutes", "duration_tier",
 Unresolved albums appear with "minutes": null so gaps are visible, not
 silent.
 
-Also writes engine/ctx_profiles.json (profiles + the v0 session fit table
-from reference/ctx-session-model.md) — the consumer contract for
-sampler/rollup.py's per-album "session fit".
+A full (unfiltered) run also writes engine/ctx_profiles.json (profiles +
+the v0 session fit table from reference/ctx-session-model.md) — the
+consumer contract for sampler/rollup.py's per-album "session fit". A
+--week run is a read-only query: it prints that week's profiles and never
+rewrites the envelope, which would otherwise truncate the contract to
+five albums and silently drop session fit for every other week.
 """
 import json
 import os
@@ -142,6 +145,9 @@ def main():
                 "tracklist": tl is not None,
             })
     print(json.dumps(out, indent=1))
+
+    if week_filter is not None:
+        return  # read-only query; never truncate the consumer envelope
 
     # L5 consumer contract: persist the profiles plus the matching table
     # so sampler/rollup.py (and the digest) can consume session fit without
