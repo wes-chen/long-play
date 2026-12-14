@@ -16,10 +16,13 @@ removed honestly rather than left as a dead promise:
 
 Run: python3 bin/tests/test_ctx.py  (stdlib only)
 """
+import contextlib
 import inspect
+import io
 import json
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "sampler"))
@@ -72,9 +75,42 @@ def check_fit_ignores_stale_energy():
     assert session_fit_scores(ctx, {"duration_tier": None}) is None
 
 
+def check_week_query_does_not_truncate_envelope():
+    """--week is a read-only query: the envelope is the full-syllabus
+    consumer contract for rollup session fit, so a one-week run must not
+    rewrite it with only that week's five profiles. A full run rewrites
+    it with every week's profiles."""
+    sentinel = {"sessions": {}, "fit_table": {}, "profiles": [{"week": 99}]}
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "ctx_profiles.json")
+        with open(path, "w") as f:
+            json.dump(sentinel, f)
+        old_json, old_argv = ctx_profiles.CTX_JSON, sys.argv
+        ctx_profiles.CTX_JSON = path
+        try:
+            sys.argv = ["ctx_profiles.py", "--week", "1"]
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                ctx_profiles.main()
+            assert len(json.loads(buf.getvalue())) == 5
+            with open(path) as f:
+                assert json.load(f) == sentinel, \
+                    "--week run rewrote the consumer envelope"
+            sys.argv = ["ctx_profiles.py"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                ctx_profiles.main()
+            with open(path) as f:
+                env = json.load(f)
+            weeks = {p["week"] for p in env["profiles"]}
+            assert len(weeks) > 1 and len(env["profiles"]) > 5, \
+                "full run should write every week's profiles"
+        finally:
+            ctx_profiles.CTX_JSON, sys.argv = old_json, old_argv
+
+
 def main():
     for check in (check_fit_signature, check_fit_values,
-                  check_envelope_shape, check_fit_ignores_stale_energy):
+                  check_envelope_shape, check_fit_ignores_stale_energy,
+                  check_week_query_does_not_truncate_envelope):
         check()
         print("ok - %s" % check.__name__)
     return 0
