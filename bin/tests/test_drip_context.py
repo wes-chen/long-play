@@ -14,6 +14,10 @@ Contract:
   closed to file order.
 - the week's album SET never changes — only the day mapping.
 - the applied streak is recorded in the pick JSON as "context_fit".
+- an album already spotlighted this week is never repeated (the daily
+  re-ranking can flip midweek; a delayed digest must not re-run last
+  week's spotlights) — the next unspotlighted album takes the slot, and
+  once all four are sent the drip stays silent.
 
 Run: python3 bin/tests/test_drip_context.py  (stdlib only)
 """
@@ -110,15 +114,20 @@ def make_repo(tmp, tags):
     drip_pick.ALBUM_TAGS_PATH = album_tags
 
 
-def run_pick():
+def run_pick(day=TUE):
     buf = io.StringIO()
     old = sys.stdout
     sys.stdout = buf
     try:
-        assert drip_pick.main(today=TUE) == 0
+        assert drip_pick.main(today=day) == 0
     finally:
         sys.stdout = old
     return json.loads(buf.getvalue())
+
+
+def write_sent(entries):
+    with open(drip_pick.DRIP_SENT, "w") as f:
+        json.dump(entries, f)
 
 
 def test_focused_streak_surfaces_demanding_first():
@@ -196,6 +205,39 @@ def test_week_set_unchanged_across_days():
                     "To Be Kind"}, seen
 
 
+def test_already_spotlighted_album_not_repeated():
+    # Wednesday maps to file-order index 2 (TPAB); if a midweek order
+    # flip already sent it Tuesday, SOS (next unspotlighted) takes Wed.
+    make_repo(tempfile.mkdtemp(), None)
+    write_sent({"2026-10-06": {"album": "To Pimp a Butterfly",
+                               "artist": "Kendrick Lamar", "week": 1}})
+    pick = run_pick(day=datetime.date(2026, 10, 7))  # Wednesday
+    assert pick["album"] == "SOS", pick
+
+
+def test_all_spotlighted_week_stays_silent():
+    # Delayed-digest case: all four already sent, next Tue stays silent
+    # instead of re-running the previous week's spotlights.
+    make_repo(tempfile.mkdtemp(), None)
+    write_sent({
+        "2026-09-29": {"album": "Abbey Road", "week": 1},
+        "2026-09-30": {"album": "To Pimp a Butterfly", "week": 1},
+        "2026-10-01": {"album": "SOS", "week": 1},
+        "2026-10-02": {"album": "To Be Kind", "week": 1},
+    })
+    pick = run_pick()
+    assert "silent" in pick, pick
+
+
+def test_blind_label_in_watermark_counts_as_sent():
+    # Blind weeks store the A-E label in the watermark (week 1 drip
+    # albums are labels B-E); a sent label must block its album too.
+    make_repo(tempfile.mkdtemp(), None)
+    write_sent({"2026-09-29": {"album": "Album B", "week": 1}})
+    pick = run_pick()  # Tuesday maps to Abbey Road = Album B
+    assert pick["album"] == "To Pimp a Butterfly", pick
+
+
 if __name__ == "__main__":
     tests = (test_focused_streak_surfaces_demanding_first,
              test_commute_streak_surfaces_shortest_first,
@@ -203,7 +245,10 @@ if __name__ == "__main__":
              test_too_few_tags_keep_file_order,
              test_stale_tags_ignored,
              test_missing_tag_log_fails_closed,
-             test_week_set_unchanged_across_days)
+             test_week_set_unchanged_across_days,
+             test_already_spotlighted_album_not_repeated,
+             test_all_spotlighted_week_stays_silent,
+             test_blind_label_in_watermark_counts_as_sent)
     for t in tests:
         t()
         print("ok", t.__name__)
