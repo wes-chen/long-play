@@ -32,8 +32,13 @@ spotlight day — only the day mapping changes, never the week's picks.
 The applied streak is recorded in the pick JSON as "context_fit".
 
 Silent cases (prints {"silent": "<reason>"} and exits 0): no week delivered
-yet, week file missing/unparseable, or not a Tue-Fri run. The drip never
-alters the week's picks — read-only.
+yet, week file missing/unparseable, not a Tue-Fri run, or every drip album
+for the week already spotlighted. The drip never alters the week's picks —
+read-only. An album already spotlighted this week is never repeated: the
+context re-ranking is recomputed daily and can flip midweek, and a delayed
+Monday digest would otherwise re-run the previous week's four spotlights.
+When today's mapped album was already sent, the next unspotlighted album in
+the day's order (wrapping) takes the slot instead.
 
 Blind weeks (#20): the predictions file may flag a week blind. On a blind
 week the drip must not spoil the reveal — the pick JSON carries the A–E
@@ -361,7 +366,27 @@ def main(today=None):
     # M9 (#19): context streaks re-rank the day mapping; the week's
     # album set is unchanged.
     drip_order, context_fit = apply_context_order(drip_order)
-    pick = drip_order[DRIP_DAYS[today.weekday()]]
+    # No-repeat guard: albums already spotlighted this week (per the
+    # watermark; blind weeks store the A-E label, so match both forms)
+    # are skipped. Today's own entry is excluded so a same-day
+    # --mark-sent re-run re-marks the same album. Rotating from today's
+    # mapped position keeps the normal day mapping untouched and only
+    # substitutes when that album already went out.
+    labels = {id(a): "Album " + "ABCDE"[i] for i, a in enumerate(albums)}
+    sent_this_week = {
+        entry.get("album") for day, entry in sent.items()
+        if day != day_key and isinstance(entry, dict)
+        and entry.get("week") == week
+    }
+    pos = DRIP_DAYS[today.weekday()]
+    rotated = drip_order[pos:] + drip_order[:pos]
+    pick = next((a for a in rotated
+                 if a["album"] not in sent_this_week
+                 and labels[id(a)] not in sent_this_week), None)
+    if pick is None:
+        return silent("all drip albums already spotlighted for week %d"
+                      % week)
+    label = labels[id(pick)]  # before the copy below changes identity
     pick = dict(pick)
     pick["week"] = week
     pick["context_fit"] = context_fit
@@ -371,7 +396,6 @@ def main(today=None):
         # label follows file order, matching the digest's blind labeling.
         # Stay silent on the guided cue: its track titles and start times
         # are real tracklist data that could identify the album.
-        label = "Album " + "ABCDE"[albums.index(drip_order[DRIP_DAYS[today.weekday()]])]
         pick["blind"] = True
         pick["artist"] = label
         pick["album"] = label
