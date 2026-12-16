@@ -182,6 +182,17 @@ def main():
             n_missing += 1
             continue
         tracks = album_tracks(album_uri)
+        if not tracks:
+            # A resolved album with an empty track listing attributes
+            # nothing: counting it as watched would inflate the capacity
+            # denominator with an album no play can ever hit, and if every
+            # album came back empty the build would write a blind
+            # watchlist and still exit 0. Treat it as unresolved so the
+            # fail-closed path below covers it.
+            print(f"NO TRACKS: {album} by {artist} "
+                  f"(resolved {album_uri}, empty track listing)")
+            n_missing += 1
+            continue
         new_albums[album_uri] = {
             "album": resolved or album, "artist": artist,
             "week": week, "slot": slot, "track_count": len(tracks),
