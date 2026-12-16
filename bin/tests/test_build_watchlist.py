@@ -122,6 +122,33 @@ def check_partial_build_covers_resolved_only():
     print("ok - check_partial_build_covers_resolved_only")
 
 
+def check_zero_track_album_counts_unresolved():
+    """A resolved album with an empty track listing is not watched.
+
+    It attributes nothing, so counting it would inflate the capacity
+    denominator with an album no play can hit; if every album came
+    back empty, the build must fail closed like a total resolve
+    failure instead of writing a blind watchlist and exiting 0.
+    """
+    _, path = _stage()
+
+    def _one_empty(uri):
+        return _tracks(uri) if uri.endswith("aaa") else []
+
+    rc = _run(99, path, _resolve_all, _one_empty)
+    assert rc == 0, rc
+    wl = json.load(open(path))
+    assert list(wl["albums"]) == ["spotify:album:aaa"], wl["albums"]
+    assert all(e["track_count"] > 0 for e in wl["albums"].values())
+
+    _, path = _stage()
+    before = open(path).read()
+    rc = _run(99, path, _resolve_all, lambda uri: [])
+    assert rc != 0, rc
+    assert open(path).read() == before, "empty build rewrote the watchlist"
+    print("ok - check_zero_track_album_counts_unresolved")
+
+
 def check_artist_match_is_word_boundary_not_substring():
     """A substring-only artist must not win the album resolve.
 
@@ -296,6 +323,7 @@ def main():
     for check in (check_total_failure_leaves_old_watchlist,
                   check_success_replaces_with_new_week_only,
                   check_partial_build_covers_resolved_only,
+                  check_zero_track_album_counts_unresolved,
                   check_artist_match_is_word_boundary_not_substring,
                   check_prefix_extension_album_refused,
                   check_search_is_artist_scoped_with_bare_title_query,
