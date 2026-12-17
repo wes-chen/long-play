@@ -256,12 +256,39 @@ def main():
     wl_tracks = wl.get("tracks", {})
     wl_albums = wl.get("albums", {})
     uri_to_album = {}
+    title_to_uri = {}
     for u, t in wl_tracks.items():
         uri_to_album[u] = t.get("album_uri")
+        if t.get("track"):
+            title_to_uri[(t.get("album_uri"),
+                          t["track"].strip().lower())] = u
+    # Per-album max progress per watched track. Exact-URI samples key by
+    # watchlist URI; watch-hit samples key the same way via the matched
+    # track title, so an edition-mismatch play (a different edition's URI,
+    # attributed by poll.py's name fallback) counts toward capacity and
+    # merges with an exact-URI play of the same track instead of
+    # double-counting it. Counting exact URIs only undercounted touched /
+    # started / completed whenever the played edition differed.
+    cap_tracks = {a_uri: {} for a_uri in wl_albums}
+    for u, a_uri in uri_to_album.items():
+        if a_uri in cap_tracks and u in tracks:
+            cap_tracks[a_uri][u] = tracks[u]["max_pct"]
+    album_by_name_week = {(a.get("album"), a.get("week")): a_uri
+                          for a_uri, a in wl_albums.items()}
+    for r in progress_rows:
+        wh = r.get("watch_hit") or {}
+        a_uri = wh.get("album_uri")
+        if a_uri not in cap_tracks:
+            a_uri = album_by_name_week.get((wh.get("album"), wh.get("week")))
+        if a_uri not in cap_tracks:
+            continue
+        title = (wh.get("track") or "").strip().lower()
+        key = title_to_uri.get((a_uri, title)) or title or r["track_uri"]
+        pct = r.get("progress_pct") or 0
+        cap_tracks[a_uri][key] = max(cap_tracks[a_uri].get(key, 0), pct)
     cap_per_album = {}
     for a_uri, a in wl_albums.items():
-        uris = [u for u, au in uri_to_album.items() if au == a_uri]
-        maxed = [tracks[u]["max_pct"] for u in uris if u in tracks]
+        maxed = list(cap_tracks[a_uri].values())
         if not maxed:
             continue
         artist = a.get("artist") or ""
