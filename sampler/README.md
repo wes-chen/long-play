@@ -77,7 +77,10 @@ Each rollup's `capacity` section measures watched-album absorption for the
 window: albums/tracks touched vs. the watchlist, normalized to a per-week
 rate. Touched = at least one sampled track at any progress; started = at
 least one track reaching 10% (filters poll-window noise); completed = at
-least one track reaching 85%. Polls are snapshot-only, so every number is
+least one track reaching 85%. Edition-mismatch watch hits (a different
+edition's track URI, attributed by name) count the same as exact-URI
+plays, merged per watched track so both editions of one track count once.
+Polls are snapshot-only, so every number is
 a lower bound — the model reads it as a floor for the pick count (currently
 5/week) and drip cadence.
 
