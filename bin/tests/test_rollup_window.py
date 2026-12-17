@@ -186,13 +186,62 @@ def check_album_context_row_carries_artist():
     print("ok - check_album_context_row_carries_artist")
 
 
+def check_edition_mismatch_counts_toward_capacity():
+    # Capacity counted exact watchlist URIs only, so a play attributed by
+    # poll.py's edition name-fallback (different edition, different URI)
+    # reached the album row but never capacity touched/started/completed.
+    # The same track played via both editions counts once, at max progress.
+    tmp = tempfile.mkdtemp(prefix="rollup-edition-capacity-")
+    now = datetime.now(timezone.utc).isoformat()
+    hit = {"album": "Test Album", "artist": "Test Artist", "week": 1,
+           "slot": "anchor", "album_uri": "spotify:album:test",
+           "track": "Test Tone"}
+    rows = [
+        {"ts": now, "playing": True,
+         "track_uri": "spotify:track:edition00000000000000001",
+         "track": "Test Tone - 2011 Remaster", "artists": ["Test Artist"],
+         "progress_pct": 95.0, "item_type": "track",
+         "watch_hit": dict(hit, edition_mismatch=True)},
+        {"ts": now, "playing": True,
+         "track_uri": "spotify:track:test000000000000000000001",
+         "track": "Test Tone", "artists": ["Test Artist"],
+         "progress_pct": 50.0, "item_type": "track", "watch_hit": hit},
+    ]
+    with open(os.path.join(tmp, "samples.jsonl"), "w") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    with open(os.path.join(tmp, "watchlist.json"), "w") as f:
+        json.dump({
+            "albums": {"spotify:album:test": {
+                "album": "Test Album", "artist": "Test Artist",
+                "week": 1, "slot": "anchor", "track_count": 2}},
+            "tracks": {"spotify:track:test000000000000000000001": {
+                "album_uri": "spotify:album:test", "track": "Test Tone"},
+                       "spotify:track:test000000000000000000002": {
+                "album_uri": "spotify:album:test", "track": "Other Tone"}},
+        }, f)
+    os.makedirs(os.path.join(tmp, "rollups"))
+    files = _run(7, tmp)
+    with open(os.path.join(tmp, "rollups", files[0])) as f:
+        roll = json.load(f)
+    cap = roll["capacity"]
+    assert cap["albums_touched"] == 1, cap
+    assert cap["albums_started"] == 1, cap
+    assert cap["tracks_touched"] == 1, cap  # both editions, one track
+    assert cap["tracks_completed"] == 1, cap  # 95% edition play counts
+    per = list(cap["per_album"].values())[0]
+    assert per["max_progress_pct"] == 95.0, per
+    print("ok - check_edition_mismatch_counts_toward_capacity")
+
+
 def main():
     for check in (check_short_window_writes_sidecar,
                   check_weekly_window_writes_canonical,
                   check_short_window_does_not_clobber_canonical,
                   check_wrapped_counts_canonical_only,
                   check_paused_watch_hit_counts_toward_completion,
-                  check_album_context_row_carries_artist):
+                  check_album_context_row_carries_artist,
+                  check_edition_mismatch_counts_toward_capacity):
         check()
     return 0
 
