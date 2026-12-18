@@ -205,7 +205,7 @@ def check_edition_mismatch_counts_toward_capacity():
         {"ts": now, "playing": True,
          "track_uri": "spotify:track:test000000000000000000001",
          "track": "Test Tone", "artists": ["Test Artist"],
-         "progress_pct": 50.0, "item_type": "track", "watch_hit": hit},
+         "progress_pct": 95.0, "item_type": "track", "watch_hit": hit},
     ]
     with open(os.path.join(tmp, "samples.jsonl"), "w") as f:
         for r in rows:
@@ -231,6 +231,13 @@ def check_edition_mismatch_counts_toward_capacity():
     assert cap["tracks_completed"] == 1, cap  # 95% edition play counts
     per = list(cap["per_album"].values())[0]
     assert per["max_progress_pct"] == 95.0, per
+    # The album row merges editions the same way: one distinct track,
+    # 1 of 2 completed (50%), not two URIs at 100%.
+    assert len(roll["albums"]) == 1, roll["albums"]
+    a = roll["albums"][0]
+    assert a["tracks"] == 1, a
+    assert a["completed_tracks"] == 1, a
+    assert a["completion_pct"] == 50.0, a
     print("ok - check_edition_mismatch_counts_toward_capacity")
 
 
