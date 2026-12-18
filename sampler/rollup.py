@@ -157,7 +157,8 @@ def main():
     progress_rows = [r for r in music_rows if r.get("track_uri")]
 
     tracks = defaultdict(lambda: {"hits": 0, "max_pct": 0, "name": "", "artists": []})
-    albums = defaultdict(lambda: {"hits": 0, "tracks": set(), "name": "", "week": None, "slot": None})
+    # tracks: merged-track key -> max progress_pct (see attribution loop)
+    albums = defaultdict(lambda: {"hits": 0, "tracks": {}, "name": "", "week": None, "slot": None})
     hours = Counter()
     watch_hits = []
 
@@ -213,7 +214,17 @@ def main():
             a = albums[album_key]
             if r.get("playing"):
                 a["hits"] += 1
-            a["tracks"].add(r["track_uri"])
+            # Merge edition-mismatch plays with exact-URI plays of the same
+            # watched track (keyed by the watchlist track title, as capacity
+            # below does): both editions carry different URIs, so keying by
+            # URI counted one track twice and could report >100% album
+            # completion. Album-context rows keep URI keys.
+            if wh and wh.get("track"):
+                track_key = f"watch:{wh['track'].strip().lower()}"
+            else:
+                track_key = r["track_uri"]
+            pct = r.get("progress_pct") or 0
+            a["tracks"][track_key] = max(a["tracks"].get(track_key, 0), pct)
 
     completed_tracks = sum(1 for t in tracks.values() if t["max_pct"] >= COMPLETION_PCT)
 
@@ -227,10 +238,10 @@ def main():
     album_rows = []
     for key, a in sorted(albums.items(), key=lambda kv: -kv[1]["hits"]):
         track_count = wl_track_count.get((a["name"], a["week"])) or 0
-        done = sum(1 for uri in a["tracks"]
-                   if tracks[uri]["max_pct"] >= COMPLETION_PCT)
+        done = sum(1 for pct in a["tracks"].values()
+                   if pct >= COMPLETION_PCT)
         completion_pct = round(100 * done / track_count, 1) if track_count else None
-        album_max = max((tracks[uri]["max_pct"] for uri in a["tracks"]), default=0)
+        album_max = max(a["tracks"].values(), default=0)
         artist = a.get("artist") or ""
         album_rows.append({
             # M2 taste vector keys album rows "Artist — Album" and reads
