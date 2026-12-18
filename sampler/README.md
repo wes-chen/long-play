@@ -79,7 +79,8 @@ rate. Touched = at least one sampled track at any progress; started = at
 least one track reaching 10% (filters poll-window noise); completed = at
 least one track reaching 85%. Edition-mismatch watch hits (a different
 edition's track URI, attributed by name) count the same as exact-URI
-plays, merged per watched track so both editions of one track count once.
+plays, merged per watched track so both editions of one track count once
+(in capacity and in the per-album completion rows alike).
 Polls are snapshot-only, so every number is
 a lower bound — the model reads it as a floor for the pick count (currently
 5/week) and drip cadence.
