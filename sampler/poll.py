@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -40,10 +41,24 @@ _EDITION_TAIL_RE = re.compile(
     r"bonus|live|mono|stereo|edition|version|master).*$", re.I)
 
 
+# Letters NFKD does not decompose into an ASCII base + combining mark.
+# Kept in sync with bin/album_match.py fold_accents; duplicated so the
+# poll stays self-contained and cannot crash on an import.
+_FOLD = {"æ": "ae", "ø": "o", "ð": "d", "þ": "th", "ß": "ss",
+         "ł": "l", "đ": "d", "œ": "oe"}
+
+
+def _fold_accents(s):
+    s = "".join(_FOLD.get(c, c) for c in (s or ""))
+    s = "".join(_FOLD.get(c.lower(), c) if c.isupper() else c for c in s)
+    return "".join(c for c in unicodedata.normalize("NFKD", s)
+                   if not unicodedata.combining(c))
+
+
 def norm_name(s):
     s = _EDITION_RE.sub("", s or "")
     s = _EDITION_TAIL_RE.sub("", s)
-    s = s.lower()
+    s = _fold_accents(s).lower()
     s = re.sub(r"[^a-z0-9 ]", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
