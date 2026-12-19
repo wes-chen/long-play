@@ -28,6 +28,7 @@ resolve surfaces the same day, a wrong resolve poisons cues, durations,
 and watch-hit attribution for a whole week.
 """
 import re
+import unicodedata
 from difflib import SequenceMatcher
 
 # Minimum SequenceMatcher ratio (on edition-stripped, normalized titles)
@@ -54,8 +55,26 @@ SEQUEL_TOKENS = {
 YEAR_RE = re.compile(r"^(19|20)\d\d$")
 
 
+# Letters NFKD does not decompose into an ASCII base + combining mark.
+_FOLD = {"æ": "ae", "ø": "o", "ð": "d", "þ": "th", "ß": "ss",
+         "ł": "l", "đ": "d", "œ": "oe"}
+
+
+def fold_accents(s):
+    """Lowercase-ready ASCII fold: "Björk" -> "Bjork", "Ágætis" -> "Agaetis".
+
+    Without this, the [^a-z0-9] token split below deletes accented letters
+    outright ("Jóga" -> "j", "ga"), so an accented title never token-matches
+    its unaccented spelling and short titles fall under the fuzzy threshold.
+    """
+    s = "".join(_FOLD.get(c, c) for c in (s or ""))
+    s = "".join(_FOLD.get(c.lower(), c) if c.isupper() else c for c in s)
+    return "".join(c for c in unicodedata.normalize("NFKD", s)
+                   if not unicodedata.combining(c))
+
+
 def _tokens(s):
-    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).split()
+    return re.sub(r"[^a-z0-9]+", " ", fold_accents(s).lower()).split()
 
 
 def _strip_edition(tokens):
