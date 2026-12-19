@@ -76,6 +76,26 @@ def check_year_title_never_strips_to_empty():
     print("ok - check_year_title_never_strips_to_empty")
 
 
+def check_accented_titles_match_unaccented():
+    # Accented letters used to be deleted by the token split ("Jóga" ->
+    # "j ga"), so short accented titles never matched their unaccented
+    # spelling. Folding must make them token-equal, in the shared matcher
+    # and in poll.py's edition-fallback norm alike.
+    assert titles_match("Déjà Vu", "Deja Vu")
+    assert titles_match("Ágætis byrjun", "Agaetis byrjun")
+    assert titles_match("Sæglópur", "Saeglopur")
+    assert not titles_match("Déjà Vu", "Deja Vuuu Extended")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "poll", os.path.join(os.path.dirname(__file__), "..", "..",
+                             "sampler", "poll.py"))
+    poll = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(poll)
+    assert poll.norm_name("Jóga") == poll.norm_name("Joga") == "joga"
+    assert poll.norm_name("Björk") == poll.norm_name("Bjork") == "bjork"
+    print("ok - check_accented_titles_match_unaccented")
+
+
 def check_empty_titles_refused():
     assert not titles_match("", "Loveless")
     assert not titles_match("Loveless", "")
@@ -90,6 +110,7 @@ def main():
                   check_sequel_token_refused,
                   check_different_album_refused,
                   check_fuzzy_typo_still_matches,
+                  check_accented_titles_match_unaccented,
                   check_year_title_never_strips_to_empty,
                   check_empty_titles_refused):
         check()
