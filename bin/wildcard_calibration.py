@@ -6,16 +6,19 @@ picks predict taste better than curated slots? Metrics, from the listening
 log (explicit chat reactions, the only ground truth):
 
   - reaction rate, loved rate, and mean weighted score per slot
-  - discomfort signal strength: mean |weighted score| per slot
-    (the standing claim is that discomfort is the most informative signal)
+  - discomfort signal strength: mean |raw score| per slot, where raw is
+    the unweighted reaction score. The comparison must use raw scores:
+    wild-card rows already carry the 2.0 weight being judged, so a
+    weighted comparison would bake the answer in (equal raw signal
+    would read as a 2.0x ratio and always suggest raising the weight).
 
 Per-slot predictive lift against the taste vector is NOT measured here:
 engine/taste-vector.json carries no per-slot provenance, so the comparison
 uses reaction-signal strength per slot instead.
 
-Recommendation rule (advisory only — never auto-applied):
-  - wild-card mean |score| >= 1.5x curated slots' -> suggest 2.5x
-  - wild-card mean |score| <= 0.8x curated slots' -> suggest 1.5x
+Recommendation rule (advisory only — never auto-applied), on raw scores:
+  - wild-card mean |raw score| >= 1.5x curated slots' -> suggest 2.5x
+  - wild-card mean |raw score| <= 0.8x curated slots' -> suggest 1.5x
   - otherwise -> keep 2.0x
 Wesley decides; the suggestion is reported, never written into the schema.
 
@@ -63,13 +66,15 @@ def main():
                                  m.group(5).lower(), float(m.group(6))))
         warn()
     weeks = len({r[0] for r in rows})
-    per_slot = defaultdict(lambda: {"n": 0, "loved": 0, "scores": []})
+    per_slot = defaultdict(lambda: {"n": 0, "loved": 0, "scores": [],
+                                    "raw_scores": []})
     for _, slot, reaction, weight in rows:
         s = per_slot[slot]
         s["n"] += 1
         if reaction == "loved":
             s["loved"] += 1
         s["scores"].append(REACTION_SCORE[reaction] * weight)
+        s["raw_scores"].append(REACTION_SCORE[reaction])
 
     report = {"generated_at": __import__("datetime").datetime.now(
                   __import__("datetime").timezone.utc).isoformat(),
@@ -81,6 +86,8 @@ def main():
             "loved_rate": round(s["loved"] / n, 3) if n else None,
             "mean_weighted_score": round(sum(s["scores"]) / n, 3) if n else None,
             "mean_abs_score": round(sum(abs(x) for x in s["scores"]) / n, 3) if n else None,
+            "mean_abs_raw_score": round(
+                sum(abs(x) for x in s["raw_scores"]) / n, 3) if n else None,
         }
 
     if weeks < MIN_WEEKS:
@@ -91,10 +98,15 @@ def main():
                       "before judging the 2x weight",
         }
     else:
-        wc = report["slots"].get("wild_card", {}).get("mean_abs_score") or 0
-        curated = [v.get("mean_abs_score") or 0
-                   for k, v in report["slots"].items() if k != "wild_card"]
-        base = sum(curated) / len(curated) if curated else 0
+        # Raw (unweighted) signal only — see module docstring. Curated
+        # slots are pooled by reaction count, not averaged per slot, so a
+        # slot with one reaction cannot outweigh a slot with many.
+        wc_raw = per_slot.get("wild_card", {}).get("raw_scores", [])
+        wc = sum(abs(x) for x in wc_raw) / len(wc_raw) if wc_raw else 0
+        curated_raw = [x for k, v in per_slot.items() if k != "wild_card"
+                       for x in v["raw_scores"]]
+        base = (sum(abs(x) for x in curated_raw) / len(curated_raw)
+                if curated_raw else 0)
         ratio = (wc / base) if base else 0
         if ratio >= 1.5:
             sugg, why = 2.5, "wild-card discomfort signal is much stronger than curated slots'"
