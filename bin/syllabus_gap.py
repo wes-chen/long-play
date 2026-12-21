@@ -32,6 +32,23 @@ def norm(s):
     return " ".join(s.strip().lower().split())
 
 
+def repeat_artists(picks):
+    """Artists picked more than once, most-picked first.
+
+    Counts by artist alone — keying on artist+album only catches the
+    same album scheduled twice and misses a repeat artist with
+    different albums, which is the coverage question this audit asks.
+    Runs over all picks, tagged or not: a repeat needs no genre tag.
+    Returns [(artist, count, [(week, album), ...]), ...]."""
+    by_artist = {}
+    for week_n, artist, album, _slot in picks:
+        entry = by_artist.setdefault(norm(artist), (artist, []))
+        entry[1].append((week_n, album))
+    repeats = [(artist, len(entries), entries)
+               for artist, entries in by_artist.values() if len(entries) > 1]
+    return sorted(repeats, key=lambda r: (-r[1], r[0].lower()))
+
+
 def main():
     save_path = sys.argv[sys.argv.index("--save") + 1] if "--save" in sys.argv else None
     with open(os.path.join(REPO, "engine", "weeks.json")) as f:
@@ -54,7 +71,6 @@ def main():
     eras = Counter(t["era"] for *_, t in tagged)
     genres = Counter(t["genre"] for *_, t in tagged)
     regions = Counter(t["region"] for *_, t in tagged)
-    artists = Counter(f"{a} — {b}" for _, a, b, _, _ in tagged)
 
     # heuristic: women / women-fronted acts (known names; marked heuristic)
     women_led = {"Björk", "FKA twigs", "Solange", "Kelela", "Ethel Cain",
@@ -64,7 +80,7 @@ def main():
                  "Chelsea Wolfe", "ARTMS", "NewJeans", "Red Velvet", "f(x)"}
     women_picks = sum(1 for _, a, _, _, _ in tagged if a in women_led)
 
-    repeats = {a: c for a, c in artists.items() if c > 1}
+    repeats = repeat_artists(picks)
 
     L = []
     L.append("# Syllabus gap analysis (M6)")
@@ -111,8 +127,9 @@ def main():
     L.append("")
     L.append("## Repeat artists")
     if repeats:
-        for a, c in sorted(repeats.items(), key=lambda kv: -kv[1]):
-            L.append(f"- {a}: {c}×")
+        for artist, count, entries in repeats:
+            where = "; ".join(f"wk {w} {album}" for w, album in entries)
+            L.append(f"- {artist}: {count}× — {where}")
     else:
         L.append("- None.")
     L.append("")
