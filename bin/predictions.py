@@ -141,12 +141,31 @@ def accuracy():
     if not scored:
         print(json.dumps({"weeks_scored": 0, "note": "no scored weeks yet"}))
         return
-    acc = sum(w["accuracy"] for _, w in scored) / len(scored)
+    # Pool by prediction, not by week: averaging per-week accuracies
+    # weights a week with one scored prediction the same as a full
+    # five-prediction week, so a single lucky early call can dominate
+    # the calibration read. Weeks scored before detail was stored have
+    # no per-prediction scores to pool; they still list in by_week but
+    # stay out of the pooled mean (falling back to the plain mean only
+    # when no week has detail at all).
+    pooled_hits, pooled_total = 0.0, 0
+    for _, w in scored:
+        for d in w.get("detail") or []:
+            if d.get("score") is not None:
+                pooled_hits += d["score"]
+                pooled_total += 1
+    if pooled_total:
+        acc = pooled_hits / pooled_total
+    else:
+        acc = sum(w["accuracy"] for _, w in scored) / len(scored)
+    # Week keys are strings; sort numerically so "10" follows "9".
+    ordered = sorted(scored, key=lambda kv: int(kv[0]))
     print(json.dumps({
         "weeks_scored": len(scored),
+        "predictions_scored": pooled_total,
         "mean_accuracy": round(acc, 3),
-        "by_week": {wk: w["accuracy"] for wk, w in sorted(scored)},
-        "blind_weeks": [wk for wk, w in sorted(scored) if w.get("blind")],
+        "by_week": {wk: w["accuracy"] for wk, w in ordered},
+        "blind_weeks": [wk for wk, w in ordered if w.get("blind")],
     }, indent=1))
 
 
