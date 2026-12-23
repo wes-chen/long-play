@@ -213,8 +213,26 @@ def prediction_calibration():
     scored = [w for w in data.get("weeks", {}).values() if w.get("accuracy") is not None]
     if not scored:
         return {"weeks_scored": 0}, ["no scored prediction weeks yet"]
-    acc = sum(w["accuracy"] for w in scored) / len(scored)
-    return {"weeks_scored": len(scored), "mean_accuracy": round(acc, 3)}, []
+    # Pool by prediction, not by week (same rule as predictions.py
+    # --accuracy): averaging per-week accuracies weights a week with one
+    # scored prediction the same as a full five-prediction week, so a
+    # single lucky early call can dominate the calibration read. Weeks
+    # scored before detail was stored have no per-prediction scores to
+    # pool and stay out of the pooled mean; the plain per-week mean is
+    # only the fallback when no week has detail at all.
+    pooled_hits, pooled_total = 0.0, 0
+    for w in scored:
+        for d in w.get("detail") or []:
+            if d.get("score") is not None:
+                pooled_hits += d["score"]
+                pooled_total += 1
+    if pooled_total:
+        acc = pooled_hits / pooled_total
+    else:
+        acc = sum(w["accuracy"] for w in scored) / len(scored)
+    return {"weeks_scored": len(scored),
+            "predictions_scored": pooled_total,
+            "mean_accuracy": round(acc, 3)}, []
 
 
 def main():
