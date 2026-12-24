@@ -53,25 +53,68 @@ def canonical_rollups(reverse=False):
         reverse=reverse)
 
 
+COMPLETION_PCT = 85.0  # same threshold sampler/rollup.py calls completed
+STARTED_PCT = 10.0     # L12 "started" floor: below this is poll-window noise
+
+
 def his_recent_tracks(n=5):
-    """Top completed tracks across the last 4 canonical weekly rollups."""
-    seen, out = {}, []
-    for path in canonical_rollups(reverse=True)[:4]:
+    """Top tracks across the last 4 canonical weekly rollups.
+
+    Aggregates every rollup in the window before ranking: completed
+    tracks (>=85% max progress) first, then tracks heard in more
+    distinct weeks, then total sample hits, then max progress. The
+    previous version returned the first n tracks of the newest rollup,
+    so older weeks were never consulted when the newest had n tracks,
+    a track sampled at a few percent ranked the same as a completed
+    one, and dedupe by title alone collapsed same-title tracks by
+    different artists. Tracks that never reached the 10% started
+    floor in any week are excluded — a queued track sampled near 0%
+    is not listening and must not feed the overlap signal.
+    """
+    agg = {}
+    for recency, path in enumerate(canonical_rollups(reverse=True)[:4]):
         try:
             with open(path) as f:
                 roll = json.load(f)
         except (json.JSONDecodeError, OSError):
             continue
         for t in roll.get("top_tracks", []):
-            key = (t.get("track") or "").lower()
-            if not key or key in seen:
+            title = (t.get("track") or "").strip()
+            if not title:
                 continue
-            seen[key] = True
-            out.append({"title": t["track"], "artists": t.get("artists", []),
-                        "max_progress_pct": t.get("max_progress_pct"),
-                        "source": "his recent listening (sampler)"})
-            if len(out) >= n:
-                return out
+            artists = t.get("artists") or []
+            key = (title.lower(),
+                   tuple(a.lower() for a in artists if a))
+            entry = agg.get(key)
+            if entry is None:
+                entry = agg[key] = {
+                    "title": title, "artists": artists,
+                    "max_progress_pct": None, "hits": 0,
+                    "weeks_seen": 0, "_weeks": set(), "_recency": recency,
+                    "source": "his recent listening (sampler)",
+                }
+            pct = t.get("max_progress_pct")
+            if pct is not None and (entry["max_progress_pct"] is None
+                                    or pct > entry["max_progress_pct"]):
+                entry["max_progress_pct"] = pct
+            entry["hits"] += t.get("hits") or 0
+            entry["_weeks"].add(recency)
+            entry["weeks_seen"] = len(entry["_weeks"])
+
+    def rank(e):
+        pct = e["max_progress_pct"] or 0
+        return (pct >= COMPLETION_PCT, e["weeks_seen"], e["hits"],
+                pct, -e["_recency"])
+
+    ranked = sorted(
+        (e for e in agg.values()
+         if (e["max_progress_pct"] or 0) >= STARTED_PCT),
+        key=rank, reverse=True)
+    out = []
+    for e in ranked[:n]:
+        e = dict(e)
+        del e["_recency"], e["_weeks"]
+        out.append(e)
     return out
 
 
