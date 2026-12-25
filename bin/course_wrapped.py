@@ -122,6 +122,37 @@ def genre_affinity(rows, tags, weeks):
     return {g: round(scores[g] / weights[g], 3) for g in scores if weights[g]}
 
 
+def prediction_accuracy_line(pw):
+    """M4 line for the Wrapped, pooled by prediction (not by week).
+
+    Averaging per-week accuracies weights a week with one scored
+    prediction the same as a full five-prediction week — the same
+    pooling rule predictions.py --accuracy and taste_vector.py apply.
+    Unscored detail rows (score None) are skipped, not zeroed. Weeks
+    scored before detail was stored stay out of the pooled mean; the
+    plain per-week mean is only the fallback when no week has detail.
+    Blind weeks sort numerically ("10" after "9", not after "1").
+    Returns None when no week is scored.
+    """
+    scored = {w: d for w, d in pw.items() if d.get("accuracy") is not None}
+    if not scored:
+        return None
+    scores = [row["score"] for d in scored.values()
+              for row in (d.get("detail") or [])
+              if row.get("score") is not None]
+    if scores:
+        acc = sum(scores) / len(scores)
+        basis = f"{len(scores)} predictions in {len(scored)} scored weeks"
+    else:
+        acc = sum(d["accuracy"] for d in scored.values()) / len(scored)
+        basis = f"{len(scored)} scored weeks"
+    blind = sorted((w for w, d in scored.items() if d.get("blind")),
+                   key=lambda w: int(w) if str(w).isdigit() else 0)
+    return (f"{round(acc*100)}% mean accuracy across {basis}"
+            + (f"; blind weeks: {', '.join(blind)}" if blind else
+               "; no blind weeks run"))
+
+
 def main():
     save = "--save" in sys.argv
     tags = load_tags()
@@ -152,13 +183,7 @@ def main():
     try:
         with open(PREDICTIONS) as f:
             pw = json.load(f)["weeks"]
-        scored = {w: d for w, d in pw.items() if d.get("accuracy") is not None}
-        if scored:
-            acc = sum(d["accuracy"] for d in scored.values()) / len(scored)
-            blind = [w for w, d in scored.items() if d.get("blind")]
-            pred_line = (f"{round(acc*100)}% mean accuracy across {len(scored)} scored weeks"
-                         + (f"; blind weeks: {', '.join(sorted(blind))}" if blind else
-                            "; no blind weeks run"))
+        pred_line = prediction_accuracy_line(pw) or pred_line
     except (FileNotFoundError, json.JSONDecodeError):
         pass
 
