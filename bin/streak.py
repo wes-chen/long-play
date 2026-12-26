@@ -101,14 +101,34 @@ def compute_streak(weeks):
     return streak, last, full
 
 
+def streak_runs(full):
+    """Lengths of each consecutive run in a sorted full-listen week list,
+    in order. The last run is the current streak; earlier runs are the
+    historical best the log itself proves, independent of the state file
+    (which can be lost or reset while the log survives)."""
+    runs = []
+    last = None
+    for w in full:
+        if last is not None and w == last + 1:
+            runs[-1] += 1
+        else:
+            runs.append(1)
+        last = w
+    return runs
+
+
 def check():
     st = load_state()
     if not st["enabled"]:
         print(json.dumps({"celebrate": False, "reason": "disabled by kill switch"}))
         return
     weeks = week_reactions()
-    streak, last_full, _ = compute_streak(weeks)
-    old_best = st["best"]
+    streak, last_full, full = compute_streak(weeks)
+    # Prior best = longest run before the current one, from the log itself.
+    # Trusting the state file alone under-reports best after a state reset
+    # and re-celebrates a streak that only ties an earlier run.
+    runs = streak_runs(full)
+    old_best = max(st["best"], max(runs[:-1], default=0))
     st["streak"], st["best"] = streak, max(old_best, streak)
     st["last_full_week"] = last_full
     celebrate, message = False, None
@@ -163,17 +183,20 @@ def graduate():
     weeks = week_reactions()
     streak, last_full, full = compute_streak(weeks)
     full_weeks = len(full)
+    # Longest streak from the log itself, floored by the state file — a
+    # lost/reset state must not report 0 for a course the log proves.
+    best = max(load_state()["best"], max(streak_runs(full), default=0))
     print(json.dumps({
         "ritual": (
             "Graduation. 24 weeks, five albums a week, 120 records — the course "
             "is complete. You listened to "
             f"{full_weeks} weeks all the way through; your longest streak was "
-            f"{load_state()['best']} weeks. The capstone: re-read the week-1 dense "
+            f"{best} weeks. The capstone: re-read the week-1 dense "
             "write-ups. If they read clearly now, the course worked. The Wrapped "
             "has the numbers; this is just the handshake."
         ),
         "full_listen_weeks": full_weeks,
-        "best_streak": load_state()["best"],
+        "best_streak": best,
     }, indent=1))
 
 
