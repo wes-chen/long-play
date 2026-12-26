@@ -122,6 +122,46 @@ def test_seven_rows_five_albums_still_counts_distinct():
     assert streak.is_full_listen(entries) is True
 
 
+# --- best derived from the log, not only the state file ---
+
+def test_reset_state_does_not_recelebrate_tie():
+    # Earlier 5-week run in the log, current run only 3, state reset to
+    # fresh: best must read 5 from the log and the 3 must stay silent.
+    weeks = {1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: FULL,
+             10: FULL, 11: FULL, 12: FULL}
+    out, saved = run_check(weeks, FRESH)
+    assert out["celebrate"] is False, out
+    assert out["best"] == 5, out
+    assert saved["best"] == 5, saved
+
+
+def test_reset_state_still_celebrates_real_record():
+    # Earlier run 3, current run 5 (not a milestone): a genuine record
+    # still celebrates even with a fresh state file.
+    weeks = {1: FULL, 2: FULL, 3: FULL,
+             10: FULL, 11: FULL, 12: FULL, 13: FULL, 14: FULL}
+    out, saved = run_check(weeks, FRESH)
+    assert out["celebrate"] is True, out
+    assert "New record" in out["message"], out
+    assert saved["best"] == 5, saved
+
+
+def test_graduate_best_comes_from_log():
+    weeks = {1: FULL, 2: FULL, 3: FULL, 4: FULL, 9: FULL, 10: FULL}
+    streak.week_reactions = lambda: weeks
+    streak.load_state = lambda: dict(FRESH)
+    buf = io.StringIO()
+    old = sys.stdout
+    sys.stdout = buf
+    try:
+        streak.graduate()
+    finally:
+        sys.stdout = old
+    out = json.loads(buf.getvalue())
+    assert out["best_streak"] == 4, out
+    assert out["full_listen_weeks"] == 6, out
+
+
 if __name__ == "__main__":
     tests = (test_first_3_week_record_celebrates,
              test_first_4_week_record_fires_as_milestone,
@@ -132,7 +172,10 @@ if __name__ == "__main__":
              test_only_two_played_loved_not_full,
              test_exactly_five_distinct_three_played_full,
              test_bounce_then_loved_counts_as_loved_once,
-             test_seven_rows_five_albums_still_counts_distinct)
+             test_seven_rows_five_albums_still_counts_distinct,
+             test_reset_state_does_not_recelebrate_tie,
+             test_reset_state_still_celebrates_real_record,
+             test_graduate_best_comes_from_log)
     for t in tests:
         t()
         print("ok", t.__name__)
