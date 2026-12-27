@@ -354,10 +354,19 @@ def main():
         "n_malformed_lines": malformed,  # ADV-LP-12
         "n_distinct_tracks": len(tracks),
         "n_completed_tracks": completed_tracks,
+        # Completed tracks rank first, then hits, then max progress:
+        # top_tracks is truncated to 15, and sorting by hits alone cut
+        # completed tracks sampled once (or only paused, hits=0) out of
+        # the list entirely — invisible to the consumers that rank by
+        # completion (taste blend, telegram standout track).
         "top_tracks": [
             {"track": t["name"], "artists": t["artists"], "hits": t["hits"],
              "max_progress_pct": t["max_pct"]}
-            for _, t in sorted(tracks.items(), key=lambda kv: -kv[1]["hits"])[:15]
+            for _, t in sorted(
+                tracks.items(),
+                key=lambda kv: ((kv[1]["max_pct"] or 0) >= COMPLETION_PCT,
+                                kv[1]["hits"], kv[1]["max_pct"] or 0),
+                reverse=True)[:15]
         ],
         "albums": album_rows,
         "hour_of_day_pt": dict(sorted(hours.items())),
