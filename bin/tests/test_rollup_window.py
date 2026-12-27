@@ -241,6 +241,41 @@ def check_edition_mismatch_counts_toward_capacity():
     print("ok - check_edition_mismatch_counts_toward_capacity")
 
 
+def check_completed_track_survives_top_tracks_truncation():
+    # top_tracks truncates to 15 and sorted by hits alone, so a completed
+    # track sampled once paused (hits=0) fell out of the list whenever 15
+    # other tracks had more hits — invisible to completion-ranking
+    # consumers. Completed tracks now rank first.
+    tmp = tempfile.mkdtemp(prefix="rollup-top-tracks-")
+    now = datetime.now(timezone.utc).isoformat()
+    rows = []
+    for i in range(16):  # 16 tracks, 2 hits each, none completed
+        for _ in range(2):
+            rows.append({"ts": now, "playing": True,
+                         "track_uri": f"spotify:track:filler{i:018d}",
+                         "track": f"Filler {i}", "artists": ["Test Artist"],
+                         "progress_pct": 50.0, "item_type": "track"})
+    rows.append({"ts": now, "playing": False,  # completed, paused only
+                 "track_uri": "spotify:track:completed00000000000001",
+                 "track": "Completed Tone", "artists": ["Test Artist"],
+                 "progress_pct": 95.0, "item_type": "track"})
+    with open(os.path.join(tmp, "samples.jsonl"), "w") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    with open(os.path.join(tmp, "watchlist.json"), "w") as f:
+        json.dump({}, f)
+    os.makedirs(os.path.join(tmp, "rollups"))
+    files = _run(7, tmp)
+    with open(os.path.join(tmp, "rollups", files[0])) as f:
+        roll = json.load(f)
+    assert roll["n_completed_tracks"] == 1, roll["n_completed_tracks"]
+    top = roll["top_tracks"]
+    assert len(top) == 15, len(top)
+    assert top[0]["track"] == "Completed Tone", top[:3]
+    assert top[0]["hits"] == 0, top[0]
+    print("ok - check_completed_track_survives_top_tracks_truncation")
+
+
 def main():
     for check in (check_short_window_writes_sidecar,
                   check_weekly_window_writes_canonical,
@@ -248,7 +283,8 @@ def main():
                   check_wrapped_counts_canonical_only,
                   check_paused_watch_hit_counts_toward_completion,
                   check_album_context_row_carries_artist,
-                  check_edition_mismatch_counts_toward_capacity):
+                  check_edition_mismatch_counts_toward_capacity,
+                  check_completed_track_survives_top_tracks_truncation):
         check()
     return 0
 
