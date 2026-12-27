@@ -42,7 +42,10 @@ rollup derives:
   track listing counts as unresolved for the same reason — it attributes
   nothing and must not inflate the watched-album denominator.
 - `rollup.py` — aggregates the trailing N days (`python3 rollup.py 7`):
-  per-track and per-album stats, watch hits, peak hours. The 7-day run writes
+  per-track and per-album stats, watch hits, peak hours. `top_tracks`
+  (truncated to 15) ranks completed tracks first, then sample hits, so a
+  completion sampled once is never truncated out of the list consumers
+  rank by completion. The 7-day run writes
   the canonical `rollups/YYYY-Www.json`; any other N writes a sidecar
   `rollups/YYYY-Www.Nd.json` so short-window runs never clobber the weekly
   aggregate.
