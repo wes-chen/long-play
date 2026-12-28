@@ -10,8 +10,10 @@ approval; lightweight friend reactions can be logged later with
 Standout selection (honest, no invention):
   1. The current week's album with the strongest logged reaction
      (loved > played; ties break toward the wild card).
-  2. Its standout track = the album's most-completed sampler track that
-     week; fallback = the opener from the Spotify tracklist cache.
+  2. Its standout track = the album's most-completed sampler track
+     (verified against the album's tracklist — top_tracks rows carry no
+     album field, so artist-only matching could pick another album's
+     track); fallback = the opener from the Spotify tracklist cache.
   3. The one-line "why" comes verbatim from the week's Listen-for cue.
 
 Recipients: ~/workspace/goals/album-recommender-music-digest/hidden_files/
@@ -84,28 +86,31 @@ def week_reactions(week):
 
 
 def standout_track(artist, album):
-    """Most-completed sampler track for the album, else the opener."""
+    """Most-completed sampler track for the album, else the opener.
+
+    top_tracks rows carry no album field, so matching by artist alone
+    would let a completed track from a different album by the same
+    artist be drafted as this album's standout. Candidates must also
+    be on the album's tracklist (title or clean_title). Without a
+    tracklist there is nothing to verify membership against, so the
+    sampler side stays silent rather than guessing. The best track is
+    the most-completed across the whole 4-rollup window (ties break
+    toward more sample hits), not the first hit in the newest rollup.
+    """
     key = f"{norm(artist)}--{norm(album)}"
     tl_path = os.path.join(TRACKLIST_DIR, key + ".json")
     opener = None
+    album_titles = set()
     if os.path.exists(tl_path):
         with open(tl_path) as f:
             tl = json.load(f)
         if tl.get("tracks"):
             opener = tl["tracks"][0]
-    # sampler: newest rollup, album rows keyed "Artist — Album"
-    best, best_prog = None, -1
-    for path in canonical_rollups(reverse=True)[:4]:
-        try:
-            with open(path) as f:
-                roll = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            continue
-        for t in roll.get("top_tracks", []):
-            # track-level completion data lives in top_tracks
-            pass
-        break
-    # rollup.py exposes per-track max progress in top_tracks; match by artist
+            for t in tl["tracks"]:
+                for field in ("title", "clean_title"):
+                    if t.get(field):
+                        album_titles.add(norm(t[field]))
+    best, best_key = None, None
     for path in canonical_rollups(reverse=True)[:4]:
         try:
             with open(path) as f:
@@ -114,11 +119,12 @@ def standout_track(artist, album):
             continue
         for t in roll.get("top_tracks", []):
             artists = [a.lower() for a in t.get("artists", [])]
-            if artist.lower() in artists and (t.get("max_progress_pct") or 0) >= 85:
-                if (t.get("max_progress_pct") or 0) > best_prog:
-                    best, best_prog = t, t["max_progress_pct"]
-        if best:
-            break
+            prog = t.get("max_progress_pct") or 0
+            if (artist.lower() in artists and prog >= 85
+                    and norm(t.get("track") or "") in album_titles):
+                rank = (prog, t.get("hits") or 0)
+                if best_key is None or rank > best_key:
+                    best, best_key = t, rank
     if best:
         return {"title": best["track"], "artists": best.get("artists", []),
                 "source": "sampler: most-completed track this month"}
