@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from album_match import fold_accents
 from log_drift import visible_lines
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
 LOG = os.path.join(GOAL, "listening-log.md")
@@ -60,7 +61,23 @@ def canonical_rollups(reverse=False):
 
 
 def norm(s):
+    # Tracklist-cache filename slug. Deliberately NOT accent-folded: the
+    # cache files on disk were named with this exact slug, so changing it
+    # would orphan every accented artist's tracklist.
     return re.sub(r"[^a-z0-9]+", "-", s.strip().lower()).strip("-")
+
+
+def name_norm(s):
+    """Name-matching norm: fold accents before slugging.
+
+    The slug norm above deletes accented letters ("Jóga" -> "j-ga"), so
+    an accented tracklist title never matched its unaccented sampler
+    spelling and the standout fell back to the opener. Artist credits
+    have the same split ("Björk" vs "Bjork"). Matching uses this norm;
+    filenames keep norm().
+    """
+    return re.sub(r"[^a-z0-9]+", "-",
+                  fold_accents(s or "").strip().lower()).strip("-")
 
 
 def current_week():
@@ -109,7 +126,7 @@ def standout_track(artist, album):
             for t in tl["tracks"]:
                 for field in ("title", "clean_title"):
                     if t.get(field):
-                        album_titles.add(norm(t[field]))
+                        album_titles.add(name_norm(t[field]))
     best, best_key = None, None
     for path in canonical_rollups(reverse=True)[:4]:
         try:
@@ -118,10 +135,10 @@ def standout_track(artist, album):
         except (json.JSONDecodeError, OSError):
             continue
         for t in roll.get("top_tracks", []):
-            artists = [a.lower() for a in t.get("artists", [])]
+            artists = [name_norm(a) for a in t.get("artists", [])]
             prog = t.get("max_progress_pct") or 0
-            if (artist.lower() in artists and prog >= 85
-                    and norm(t.get("track") or "") in album_titles):
+            if (name_norm(artist) in artists and prog >= 85
+                    and name_norm(t.get("track")) in album_titles):
                 rank = (prog, t.get("hits") or 0)
                 if best_key is None or rank > best_key:
                     best, best_key = t, rank
