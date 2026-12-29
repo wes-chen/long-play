@@ -23,7 +23,7 @@ def track(title, artist, pct, hits=1):
             "max_progress_pct": pct, "hits": hits}
 
 
-def stage(weeks, tracklist_titles):
+def stage(weeks, tracklist_titles, slug="artist--album"):
     """weeks: list of top_tracks lists, oldest first."""
     tmp = tempfile.mkdtemp(prefix="lp-telegram-")
     rollups = os.path.join(tmp, "rollups")
@@ -34,7 +34,7 @@ def stage(weeks, tracklist_titles):
         with open(os.path.join(rollups, f"2026-W{40 + i:02d}.json"), "w") as f:
             json.dump({"top_tracks": top}, f)
     if tracklist_titles is not None:
-        path = os.path.join(tracklists, "artist--album.json")
+        path = os.path.join(tracklists, slug + ".json")
         with open(path, "w") as f:
             json.dump({"tracks": [{"title": t, "clean_title": t}
                                   for t in tracklist_titles]}, f)
@@ -76,6 +76,18 @@ def check_opener_fallback():
           ["Opener", "On Album"])
     out = telegram_draft.standout_track("Artist", "Album")
     assert out["title"] == "Opener", out
+
+
+def check_accented_names_match_unaccented():
+    # Tracklist carries the accented spellings; the sampler row carries
+    # the unaccented ones. The slug norm deletes accented letters
+    # ("Jóga" -> "j-ga"), so matching must fold accents first — while
+    # the cache filename keeps the legacy slug (bj-rk--homogenic).
+    stage([[track("Joga", "Bjork", 95.0)]],
+          ["Bachelorette", "Jóga"], slug="bj-rk--homogenic")
+    out = telegram_draft.standout_track("Björk", "Homogenic")
+    assert out["title"] == "Joga", out
+    assert telegram_draft.norm("Björk") == "bj-rk"  # filename slug held
 
 
 if __name__ == "__main__":
