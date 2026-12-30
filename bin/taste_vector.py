@@ -30,6 +30,7 @@ from collections import defaultdict
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from album_match import fold_accents
 from log_drift import strip_html_comments
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
 LOG = os.path.join(GOAL, "listening-log.md")
@@ -60,7 +61,25 @@ def canonical_rollups(reverse=False):
 
 
 def norm(s):
+    # Fold accents and dash/quote variants: tag keys keep the stored
+    # spelling ("björk|homogenic", "selected ambient works 85–92"), while
+    # a feedback row typed without accents ("Bjork", "85-92") must still
+    # join — an unmatched row is silently dropped from the vector.
+    s = fold_accents(s or "")
+    for variant, plain in (("–", "-"), ("—", "-"), ("−", "-"),
+                           ("’", "'"), ("‘", "'")):
+        s = s.replace(variant, plain)
     return " ".join(s.strip().lower().split())
+
+
+def folded_tags(tags):
+    """Tag index re-keyed through norm() so lookups join on either
+    spelling. Idempotent: already-folded keys fold to themselves."""
+    out = {}
+    for key, tag in tags.items():
+        artist, sep, album = key.partition("|")
+        out[f"{norm(artist)}|{norm(album)}" if sep else norm(key)] = tag
+    return out
 
 
 def load_tags():
@@ -73,6 +92,7 @@ def explicit_feedback(tags):
     scores = defaultdict(float)
     weights = defaultdict(float)
     n = 0
+    tags = folded_tags(tags)
     if not os.path.exists(LOG):
         return scores, weights, n
     with open(LOG) as f:
@@ -104,6 +124,7 @@ def implicit_signals(tags):
     weights = defaultdict(float)
     n_albums = 0
     pending_reasons = []
+    tags = folded_tags(tags)
     files = canonical_rollups()
     if not files:
         return scores, weights, 0, ["no sampler rollups yet"]
