@@ -29,6 +29,8 @@ import re
 import sys
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from album_match import fold_accents
 from log_drift import drift_watch
 
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
@@ -40,6 +42,19 @@ ROW_RE = re.compile(
     r"^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*(anchor|adventurous|wild[- ]card)\s*\|\s*"
     r"(played|skipped|loved|bounced off)\b[^|]*\|\s*chat\s*\|",
     re.IGNORECASE)
+
+
+def norm(s):
+    # Fold accents and dash/quote variants: predictions are recorded
+    # with the stored spelling ("Björk", "85–92"), while a feedback row
+    # typed without accents ("Bjork", "85-92") must still join — an
+    # unmatched prediction is silently left unscored, and re-recording
+    # under the other spelling would duplicate it instead of replacing.
+    s = fold_accents(s or "")
+    for variant, plain in (("–", "-"), ("—", "-"), ("−", "-"),
+                           ("’", "'"), ("‘", "'")):
+        s = s.replace(variant, plain)
+    return " ".join(s.strip().lower().split())
 
 
 def load():
@@ -68,8 +83,8 @@ def record(week, artist, album, slot, prediction):
                                           "predictions": [], "scored": False,
                                           "accuracy": None})
     w["predictions"] = [p for p in w["predictions"]
-                        if not (p["artist"].lower() == artist.lower()
-                                and p["album"].lower() == album.lower())]
+                        if not (norm(p["artist"]) == norm(artist)
+                                and norm(p["album"]) == norm(album))]
     w["predictions"].append({"artist": artist, "album": album,
                              "slot": slot, "prediction": prediction})
     save(s)
@@ -96,7 +111,7 @@ def log_reactions(week):
         for line in f:
             m = watch(line)
             if m and int(m.group(1)) == int(week):
-                out[(m.group(3).strip().lower(), m.group(2).strip().lower())] = \
+                out[(norm(m.group(3)), norm(m.group(2)))] = \
                     m.group(5).lower()
     warn()
     return out
@@ -111,7 +126,7 @@ def score_week(week):
     reactions = log_reactions(week)
     detail, hits, total = [], 0.0, 0
     for p in w["predictions"]:
-        key = (p["artist"].lower(), p["album"].lower())
+        key = (norm(p["artist"]), norm(p["album"]))
         r = reactions.get(key)
         if not r:
             detail.append({**p, "reaction": None, "score": None})
