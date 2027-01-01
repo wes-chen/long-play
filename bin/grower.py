@@ -31,6 +31,8 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from album_match import fold_accents
 from log_drift import drift_watch
 
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
@@ -44,6 +46,20 @@ ROW_RE = re.compile(
     r"^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*(anchor|adventurous|wild[- ]card)\s*\|\s*"
     r"(played|skipped|loved|bounced off)\b[^|]*\|\s*chat\s*\|",
     re.IGNORECASE)
+
+
+def norm(s):
+    # Fold accents and dash/quote variants: queue entries keep the
+    # stored spelling ("Björk", "85–92"), while a log row or command
+    # typed without accents ("Bjork", "85-92") must still join — an
+    # unmatched second bounce would re-enter the queue and break the
+    # once-ever rule, and an unmatched mark/record would report the
+    # entry missing.
+    s = fold_accents(s or "")
+    for variant, plain in (("–", "-"), ("—", "-"), ("−", "-"),
+                           ("’", "'"), ("‘", "'")):
+        s = s.replace(variant, plain)
+    return " ".join(s.strip().lower().split())
 
 
 def load_state():
@@ -77,7 +93,7 @@ def scan():
     the once-ever rule means a second bounce is terminal.
     """
     state = load_state()
-    known = {(e["artist"].lower(), e["album"].lower()) for e in state["queue"]}
+    known = {(norm(e["artist"]), norm(e["album"])) for e in state["queue"]}
     added = 0
     if not os.path.exists(LOG):
         print(json.dumps({"added": 0, "note": "no listening log yet"}))
@@ -92,7 +108,7 @@ def scan():
             week = int(week_s)
             if reaction.lower() != "bounced off":
                 continue
-            key = (artist.lower(), album.lower())
+            key = (norm(artist), norm(album))
             if key in known:
                 continue
             state["queue"].append({
@@ -138,8 +154,8 @@ def mark_requeued(week_s, artist, album):
     state = load_state()
     week = int(week_s)
     for e in state["queue"]:
-        if (e["week"] == week and e["artist"].lower() == artist.lower()
-                and e["album"].lower() == album.lower()):
+        if (e["week"] == week and norm(e["artist"]) == norm(artist)
+                and norm(e["album"]) == norm(album)):
             if e["requeued"]:
                 print(json.dumps({"error": "already re-queued; refusing second re-queue"}))
                 return
@@ -157,8 +173,8 @@ def record_second(week_s, artist, album, reaction):
     week = int(week_s)
     reaction = reaction.lower()
     for e in state["queue"]:
-        if (e["week"] == week and e["artist"].lower() == artist.lower()
-                and e["album"].lower() == album.lower()):
+        if (e["week"] == week and norm(e["artist"]) == norm(artist)
+                and norm(e["album"]) == norm(album)):
             e["second_reaction"] = reaction
             # grower: bounced off first, then played/loved on the second chance
             e["grower"] = reaction in ("played", "loved")
