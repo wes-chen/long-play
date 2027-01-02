@@ -19,7 +19,7 @@ hidden_files/taste-blend-overlap.json, which the M2 taste vector reads as
 a weak artist-affinity signal.
 
 Shared schema (producer here, consumer bin/taste_vector.py::blend_affinity):
-  {"ts": "<utc iso>", "artists": ["<lowercased artist>", ...],
+  {"ts": "<utc iso>", "artists": ["<accent-folded lowercased artist>", ...],
    "note": "weak artist-affinity signal for the M2 taste vector"}
 The taste vector weights each overlap artist 0.05x. Missing or
 unreadable overlap degrades gracefully (empty affinity, noted) — a draft
@@ -33,6 +33,9 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from album_match import fold_accents
 
 GOAL = os.path.expanduser("~/workspace/goals/album-recommender-music-digest")
 ROLLUPS = os.path.join(GOAL, "hidden_files", "sampler", "rollups")
@@ -55,6 +58,26 @@ def canonical_rollups(reverse=False):
 
 COMPLETION_PCT = 85.0  # same threshold sampler/rollup.py calls completed
 STARTED_PCT = 10.0     # L12 "started" floor: below this is poll-window noise
+
+
+def norm(s):
+    # Fold accents and dash/quote variants: rollup rows and source
+    # playlist credits do not always spell a name the same way
+    # ("Björk" vs "Bjork", "85–92" vs "85-92"). Plain lowercasing split
+    # one track into two aggregation entries across weeks and missed
+    # the overlap artist entirely, weakening the taste-vector signal.
+    s = fold_accents(s or "")
+    for variant, plain in (("–", "-"), ("—", "-"), ("−", "-"),
+                           ("’", "'"), ("‘", "'")):
+        s = s.replace(variant, plain)
+    return " ".join(s.strip().lower().split())
+
+
+def overlap_artists(his, theirs):
+    """Artists present on both sides, accent-folded (see norm)."""
+    his_artists = {norm(a) for t in his for a in t["artists"] if a}
+    their_artists = {norm(a) for t in theirs for a in t["artists"] if a}
+    return his_artists & their_artists
 
 
 def his_recent_tracks(n=5):
@@ -83,8 +106,8 @@ def his_recent_tracks(n=5):
             if not title:
                 continue
             artists = t.get("artists") or []
-            key = (title.lower(),
-                   tuple(a.lower() for a in artists if a))
+            key = (norm(title),
+                   tuple(norm(a) for a in artists if a))
             entry = agg.get(key)
             if entry is None:
                 entry = agg[key] = {
@@ -156,15 +179,13 @@ def main():
         if err:
             their_note = err
             theirs = []
-    overlap_artists = set()
+    overlap = set()
     if his and theirs:
-        his_artists = {a.lower() for t in his for a in t["artists"]}
-        their_artists = {a.lower() for t in theirs for a in t["artists"] if a}
-        overlap_artists = his_artists & their_artists
-        if overlap_artists:
+        overlap = overlap_artists(his, theirs)
+        if overlap:
             with open(OVERLAP, "w") as f:
                 json.dump({"ts": datetime.now(timezone.utc).isoformat(),
-                           "artists": sorted(overlap_artists),
+                           "artists": sorted(overlap),
                            "note": "weak artist-affinity signal for the M2 taste vector"},
                           f, indent=1)
     blend = his + theirs
@@ -176,8 +197,8 @@ def main():
         f"Taste blend — {datetime.now(timezone.utc).date().isoformat()}\n"
         f"His side: recent listening. Their side: {src_line}.\n\n"
         + ("\n".join(lines) if lines else "[not enough listening data yet — blend pending]")
-        + (f"\n\nOverlap artists (taste-vector signal): {', '.join(sorted(overlap_artists))}"
-           if overlap_artists else "")
+        + (f"\n\nOverlap artists (taste-vector signal): {', '.join(sorted(overlap))}"
+           if overlap else "")
         + "\n\nDRAFT ONLY — nothing sent, no playlist created. Wesley approves/sends."
     )
     if their_note:
@@ -188,7 +209,7 @@ def main():
     print(json.dumps({
         "draft": draft_text,
         "his_tracks": len(his), "their_tracks": len(theirs),
-        "overlap_artists": sorted(overlap_artists),
+        "overlap_artists": sorted(overlap),
         "source": src or "STUBBED",
         "note": "DRAFT ONLY — nothing was sent.",
     }, indent=1))
