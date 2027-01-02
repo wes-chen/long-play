@@ -76,10 +76,32 @@ def check_same_title_different_artists_kept():
     assert {t["artists"][0] for t in out} == {"A", "B"}, out
 
 
+def check_accented_spellings_merge_across_weeks():
+    # "Jóga" / Björk in one rollup and "Joga" / Bjork in another are
+    # one track: plain lowercasing split it, halving its weeks/hits.
+    stage([
+        [track("Jóga", "Björk", 90.0, hits=2)],
+        [track("Joga", "Bjork", 40.0, hits=3)],
+    ])
+    out = taste_blend.his_recent_tracks(5)
+    assert len(out) == 1, out
+    assert out[0]["weeks_seen"] == 2, out
+    assert out[0]["hits"] == 5, out
+    assert out[0]["max_progress_pct"] == 90.0, out
+
+
+def check_overlap_folds_accents():
+    his = [{"artists": ["Björk", "Aphex Twin"]}]
+    theirs = [{"artists": ["Bjork"]}, {"artists": ["Someone Else"]}]
+    assert taste_blend.overlap_artists(his, theirs) == {"bjork"}
+
+
 if __name__ == "__main__":
     tests = (check_aggregates_across_weeks_completed_first,
              check_unstarted_tracks_excluded,
-             check_same_title_different_artists_kept)
+             check_same_title_different_artists_kept,
+             check_accented_spellings_merge_across_weeks,
+             check_overlap_folds_accents)
     for t in tests:
         t()
         print("ok", t.__name__)
